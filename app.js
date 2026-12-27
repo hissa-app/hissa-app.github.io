@@ -152,7 +152,7 @@
     h += '<div class="kpis three">' +
       kpi("✅", "حضر", ac.p, "#/student/" + id) +
       kpi("❌", "غاب", ac.a, "#/student/" + id) +
-      kpi("💰", "عليه الشهر ده", 0, "#/student/" + id) +
+      kpi("💰", "الباقي عليه", bal, "#/student/" + id) +
       "</div>";
     h += '<div class="money"><div class="mrow"><span>الاشتراك الشهري</span><b>' + money(fee) + "</b></div>" +
       '<div class="mrow"><span>دفع الشهر ده</span><b class="ok">' + money(paidM) + "</b></div>" +
