@@ -1,0 +1,11 @@
+{
+  "name": "حِصَّة — للمدرس",
+  "short_name": "حِصَّة",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#FBF7EC",
+  "theme_color": "#0D5A46",
+  "dir": "rtl",
+  "lang": "ar",
+  "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+}

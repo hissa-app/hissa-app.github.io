@@ -1,0 +1,361 @@
+/* ============================================================
+   حِصَّة — تطبيق المدرس
+   طلاب، مجموعات، حضور، فلوس كل طالب، ومواعيد.
+   كل حاجة على الجهاز. مفيش حساب، مفيش سيرفر، مفيش نت.
+   ============================================================ */
+(function () {
+  "use strict";
+
+  var KEY = "hissa.v1";
+  var AR = "٠١٢٣٤٥٦٧٨٩";
+  var DAYS = ["الأحد", "الاتنين", "التلات", "الأربع", "الخميس", "الجمعة", "السبت"];
+  var app = document.getElementById("app");
+
+  function ar(n) { return String(n).replace(/[0-9]/g, function (d) { return AR[+d]; }); }
+  function money(n) { n = Math.round(n || 0); return ar(String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",")) + " ج.م"; }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function uid() { return "i" + Date.now().toString(36) + Math.floor(Math.random() * 900 + 100).toString(36); }
+  function today() { var d = new Date(); return iso(d); }
+  function iso(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+  function monthKey(s) { return String(s || "").slice(0, 7); }
+  function nowMonth() { return monthKey(today()); }
+  function dayName(dstr) { var d = new Date(dstr + "T12:00:00"); return DAYS[d.getDay()]; }
+  var MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+  function pretty(dstr) { var p = String(dstr).split("-"); return dayName(dstr) + " " + ar(+p[2]) + " " + MONTHS[+p[1] - 1]; }
+
+  /* ---------------- التخزين ---------------- */
+  var DB;
+  try { DB = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { DB = null; }
+  if (!DB || !DB.students) DB = { students: [], groups: [], sessions: [], att: {}, pays: [], sound: true, seeded: false };
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) {} }
+
+  function student(id) { for (var i = 0; i < DB.students.length; i++) if (DB.students[i].id === id) return DB.students[i]; return null; }
+  function group(id) { for (var i = 0; i < DB.groups.length; i++) if (DB.groups[i].id === id) return DB.groups[i]; return null; }
+  function studentsOf(gid) { return DB.students.filter(function (s) { return s.group === gid; }); }
+  function paysOf(sid) {
+    return DB.pays.filter(function (p) { return p.student === sid; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+  }
+  function paidInMonth(sid, mk) {
+    return paysOf(sid).filter(function (p) { return monthKey(p.date) === mk; })
+      .reduce(function (n, p) { return n + (+p.amount || 0); }, 0);
+  }
+  function feeOf(s) { return +s.fee || (group(s.group) ? +group(s.group).fee : 0) || 0; }
+  function sessionFor(gid, date) {
+    for (var i = 0; i < DB.sessions.length; i++) if (DB.sessions[i].group === gid && DB.sessions[i].date === date) return DB.sessions[i];
+    return null;
+  }
+  function attOf(sid, gid, date) {
+    var ss = sessionFor(gid, date);
+    if (!ss) return null;
+    return (DB.att[ss.id] || {})[sid] || null;
+  }
+  function attCount(sid) {
+    var p = 0, a = 0;
+    for (var i = 0; i < DB.sessions.length; i++) {
+      var v = (DB.att[DB.sessions[i].id] || {})[sid];
+      if (v === "p" || v === "l") p++;
+      if (v === "a") a++;
+    }
+    return { p: p, a: a };
+  }
+
+  /* ---------------- الشاشات ---------------- */
+  function top(title, back) {
+    return '<header class="topbar">' +
+      (back ? '<a class="iconbtn" href="' + back + '" aria-label="رجوع">›</a>' : '<span class="iconbtn ghost"></span>') +
+      '<b class="brand">' + esc(title) + "</b>" +
+      '<a class="iconbtn" href="#/about" aria-label="عن التطبيق">؟</a>' +
+      "</header>";
+  }
+
+  function viewHome() {
+    var mk = nowMonth();
+    var due = 0, paid = 0;
+    DB.students.forEach(function (s) { due += feeOf(s); paid += Math.min(feeOf(s), paidInMonth(s.id, mk)); });
+    var todaySessions = sessionsOn(today());
+    var h = top("حِصَّة");
+    h += '<p class="hello">أهلاً. النهارده ' + pretty(today()) + "</p>";
+    h += '<div class="kpis">' +
+      kpi("👦", "طلاب", DB.students.length, "#/students") +
+      kpi("👥", "مجموعات", DB.groups.length, "#/groups") +
+      kpi("🗓️", "حصص النهارده", todaySessions.length, "#/attend") +
+      "</div>";
+    h += '<div class="money">' +
+      '<div class="mrow"><span>المستحق الشهر ده</span><b>' + money(due) + "</b></div>" +
+      '<div class="mrow"><span>اتقبض</span><b class="ok">' + money(paid) + "</b></div>" +
+      '<div class="mrow"><span>الباقي</span><b class="warn">' + money(Math.max(0, due - paid)) + "</b></div>" +
+      "</div>";
+    h += '<h2 class="sec">النهارده</h2>';
+    if (!todaySessions.length) h += '<p class="empty">مفيش حصص متسجلة النهارده. ضيف مجموعتك الأول وبعدين سجّل الحضور.</p>';
+    else h += todaySessions.map(function (g) {
+      return '<a class="card row" href="#/attend/' + g.id + '"><span class="ico">👥</span><span class="grow"><b>' + esc(g.name) + '</b><small>' + esc(g.time || "") + " · " + ar(studentsOf(g.id).length) + " طالب</small></span><span class=\"go\">›</span></a>";
+    }).join("");
+    h += '<div class="quick">' +
+      '<a class="btn" href="#/student-new">➕ طالب جديد</a>' +
+      '<a class="btn ghost" href="#/group-new">➕ مجموعة</a>' +
+      '<a class="btn ghost" href="#/calendar">🗓️ المواعيد</a>' +
+      "</div>";
+    h += '<div class="note">كل البيانات محفوظة على الجهاز ده بس. مفيش حساب ومفيش سيرفر، فلو مسحت بيانات المتصفح أو غيّرت الموبايل هتحتاج تنقلها بالإيد.</div>';
+    return h;
+  }
+
+  function kpi(ico, label, n, href) {
+    return '<a class="kpi" href="' + href + '"><span>' + ico + '</span><b>' + ar(n) + "</b><small>" + label + "</small></a>";
+  }
+
+  function sessionsOn(date) {
+    var d = new Date(date + "T12:00:00").getDay();
+    return DB.groups.filter(function (g) { return (g.days || []).indexOf(d) >= 0; });
+  }
+
+  function viewStudents() {
+    var h = top("الطلاب", "#/");
+    h += '<div class="toolbar"><input id="q" placeholder="دوّر باسم الطالب" oninput="window.__q(this.value)"><a class="btn" href="#/student-new">➕ طالب</a></div>';
+    h += '<div id="slist">' + studentsList("") + "</div>";
+    return h;
+  }
+  function studentsList(q) {
+    var list = DB.students.slice().sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+    if (q) list = list.filter(function (s) { return s.name.indexOf(q) >= 0 || String(s.phone || "").indexOf(q) >= 0; });
+    if (!list.length) return '<p class="empty">مفيش طلاب لسه. اضغط «طالب» وابدأ.</p>';
+    return list.map(function (s) {
+      var g = group(s.group);
+      var bal = Math.max(0, feeOf(s) - paidInMonth(s.id, nowMonth()));
+      return '<a class="card row" href="#/student/' + s.id + '"><span class="ico">' + (bal ? "🔴" : "🟢") + '</span>' +
+        '<span class="grow"><b>' + esc(s.name) + "</b><small>" + esc(g ? g.name : "من غير مجموعة") + " · " + (bal ? "عليه " + money(bal) : "مظبوط") + "</small></span><span class=\"go\">›</span></a>";
+    }).join("");
+  }
+  window.__q = function (v) { var el = document.getElementById("slist"); if (el) el.innerHTML = studentsList(v); };
+
+  function viewStudentNew() {
+    var h = top("طالب جديد", "#/students");
+    h += '<form class="form" id="f">' +
+      field("الاسم", '<input name="name" required placeholder="اسم الطالب">') +
+      field("التليفون", '<input name="phone" inputmode="tel" placeholder="01xxxxxxxxx">') +
+      field("المجموعة", '<select name="group">' + DB.groups.map(function (g) { return '<option value="' + g.id + '">' + esc(g.name) + "</option>"; }).join("") + "</select>") +
+      field("الاشتراك الشهري (ج.م)", '<input name="fee" inputmode="numeric" placeholder="مثلاً 300">') +
+      field("ملاحظات", '<input name="note" placeholder="اختياري">') +
+      '<button class="btn big" type="button" data-act="add-student">حفظ الطالب</button>' +
+      "</form>";
+    if (!DB.groups.length) h += '<p class="warnbox">مفيش مجموعات لسه. الأفضل تعمل مجموعة الأول من «مجموعات».</p>';
+    return h;
+  }
+
+  function viewStudent(id) {
+    var s = student(id);
+    if (!s) return viewMissing();
+    var g = group(s.group);
+    var ac = attCount(id), mk = nowMonth();
+    var paidM = paidInMonth(id, mk), fee = feeOf(s), bal = Math.max(0, fee - paidM);
+    var h = top(s.name, "#/students");
+    h += '<div class="profile"><div class="avatar">' + esc(String(s.name).trim().charAt(0)) + "</div><div><b>" + esc(s.name) + "</b><small>" + esc(g ? g.name : "من غير مجموعة") + (s.phone ? " · " + esc(s.phone) : "") + "</small></div></div>";
+    h += '<div class="kpis three">' +
+      kpi("✅", "حضر", ac.p, "#/student/" + id) +
+      kpi("❌", "غاب", ac.a, "#/student/" + id) +
+      kpi("💰", "عليه الشهر ده", 0, "#/student/" + id) +
+      "</div>";
+    h += '<div class="money"><div class="mrow"><span>الاشتراك الشهري</span><b>' + money(fee) + "</b></div>" +
+      '<div class="mrow"><span>دفع الشهر ده</span><b class="ok">' + money(paidM) + "</b></div>" +
+      '<div class="mrow"><span>الباقي</span><b class="' + (bal ? "warn" : "ok") + '">' + money(bal) + "</b></div></div>";
+    h += '<form class="inline" id="payf"><input name="amount" inputmode="numeric" placeholder="المبلغ" required><input name="note" placeholder="ملاحظة (اختياري)"><button class="btn" type="button" data-act="add-pay" data-id="' + id + '">سجّل دفعة</button></form>';
+    var ps = paysOf(id);
+    h += '<h2 class="sec">الدفعات</h2>';
+    h += ps.length ? ps.map(function (p) {
+      return '<div class="card row"><span class="ico">💵</span><span class="grow"><b>' + money(p.amount) + "</b><small>" + pretty(p.date) + (p.note ? " · " + esc(p.note) : "") + "</small></span></div>";
+    }).join("") : '<p class="empty">مفيش دفعات متسجلة.</p>';
+    h += '<div class="danger"><button class="btn ghost" type="button" data-act="del-student" data-id="' + id + '">امسح الطالب</button></div>';
+    return h;
+  }
+
+  function viewGroups() {
+    var h = top("المجموعات", "#/");
+    h += '<div class="toolbar"><span class="muted">' + ar(DB.groups.length) + ' مجموعة</span><a class="btn" href="#/group-new">➕ مجموعة</a></div>';
+    h += DB.groups.length ? DB.groups.map(function (g) {
+      var days = (g.days || []).map(function (d) { return DAYS[d]; }).join(" · ");
+      return '<div class="card"><div class="row"><span class="ico">👥</span><span class="grow"><b>' + esc(g.name) + '</b><small>' + esc(days) + (g.time ? " · " + esc(g.time) : "") + " · " + ar(studentsOf(g.id).length) + ' طالب</small></span><a class="btn sm" href="#/attend/' + g.id + '">حضور</a></div></div>';
+    }).join("") : '<p class="empty">مفيش مجموعات. اضغط «مجموعة».</p>';
+    return h;
+  }
+
+  function viewGroupNew() {
+    var h = top("مجموعة جديدة", "#/groups");
+    h += '<form class="form" id="f">' +
+      field("اسم المجموعة", '<input name="name" required placeholder="مثلاً: تالتة إعدادي — رياضة">') +
+      field("أيام الحصة", '<div class="days">' + DAYS.map(function (d, i) { return '<label class="day"><input type="checkbox" name="d" value="' + i + '"> ' + d + "</label>"; }).join("") + "</div>") +
+      field("ميعاد الحصة", '<input name="time" placeholder="مثلاً ٥ العصر">') +
+      field("الاشتراك الشهري (ج.م)", '<input name="fee" inputmode="numeric" placeholder="مثلاً 300">') +
+      '<button class="btn big" type="button" data-act="add-group">حفظ المجموعة</button>' +
+      "</form>";
+    return h;
+  }
+
+  function viewAttend(gid) {
+    var g = gid ? group(gid) : null;
+    var date = today();
+    if (!g) {
+      var h0 = top("الحضور", "#/");
+      h0 += DB.groups.length ? DB.groups.map(function (x) {
+        return '<a class="card row" href="#/attend/' + x.id + '"><span class="ico">👥</span><span class="grow"><b>' + esc(x.name) + "</b><small>" + ar(studentsOf(x.id).length) + ' طالب</small></span><span class="go">›</span></a>';
+      }).join("") : '<p class="empty">اعمل مجموعة الأول.</p>';
+      return h0;
+    }
+    var list = studentsOf(g.id);
+    var h = top("حضور · " + g.name, "#/attend");
+    h += '<div class="toolbar"><span class="muted">' + pretty(date) + '</span><a class="btn ghost sm" href="#/groups">المجموعات</a></div>';
+    if (!list.length) return h + '<p class="empty">مفيش طلاب في المجموعة دي.</p>';
+    h += '<div class="attend">';
+    list.forEach(function (s) {
+      var v = attOf(s.id, g.id, date) || "";
+      h += '<div class="arow" data-sid="' + s.id + '"><b>' + esc(s.name) + "</b><span class=\"seg\">" +
+        seg(s.id, "p", "حاضر", v) + seg(s.id, "a", "غايب", v) + seg(s.id, "l", "متأخر", v) +
+        "</span></div>";
+    });
+    h += "</div>";
+    h += '<button class="btn big" type="button" data-act="save-att" data-g="' + g.id + '" data-d="' + date + '">حفظ حضور النهارده</button>';
+    return h;
+  }
+  function seg(sid, val, label, cur) {
+    return '<button class="segbtn' + (cur === val ? " on " + val : "") + '" type="button" data-att="' + sid + '" data-val="' + val + '">' + label + "</button>";
+  }
+
+  function viewCalendar() {
+    var h = top("المواعيد", "#/");
+    h += '<p class="hello">جدول الأسبوع، وكل حصة بمواعيدها.</p>';
+    h += '<div class="week">';
+    for (var d = 0; d < 7; d++) {
+      var gs = DB.groups.filter(function (g) { return (g.days || []).indexOf(d) >= 0; });
+      h += '<div class="wday"><b>' + DAYS[d] + "</b>";
+      h += gs.length ? gs.map(function (g) { return '<span class="pill">' + esc(g.name) + (g.time ? " · " + esc(g.time) : "") + "</span>"; }).join("") : '<span class="muted">—</span>';
+      h += "</div>";
+    }
+    h += "</div>";
+    return h;
+  }
+
+  function viewAbout() {
+    var h = top("عن حِصَّة", "#/");
+    h += '<div class="about">' +
+      "<h2>إيه اللي بيشتغل من غير نت</h2>" +
+      "<ul><li>الطلاب والمجموعات والحضور والدفعات والمواعيد — كلها على الجهاز.</li>" +
+      "<li>مفيش حساب ولا تسجيل ولا رقم بيتسجل عند حد.</li>" +
+      "<li>لو قفلت النت، التطبيق بيفضل شغال بعد أول فتحة.</li></ul>" +
+      "<h2>إيه اللي محتاج سيرفر (ومش موجود هنا)</h2>" +
+      "<ul><li>مزامنة بين موبايلين أو أكتر — يعني تفتح نفس البيانات من التليفون واللاب.</li>" +
+      "<li>رسايل واتساب أو إشعارات تلقائية للأهل.</li>" +
+      "<li>رفع صور أو ملفات، وامتحانات بتتولّد بالذكاء الاصطناعي من صورة.</li>" +
+      "<li>نسخة احتياطية على السحابة.</li></ul>" +
+      "<p>الحاجات دي محتاجة سيرفر مدفوع ونت، فمش موجودة هنا عن قصد — عشان محدش يوعد المدرس بحاجة مش هتشتغل على موبايل واحد.</p>" +
+      "<h2>نسخة احتياطية</h2>" +
+      "<p>البيانات في المتصفح. اعمل تصدير من وقت للتاني واحتفظ بالملف.</p>" +
+      '<div class="quick"><button class="btn" type="button" data-act="export">⬇️ صدّر نسخة</button><button class="btn ghost" type="button" data-act="import">⬆️ رجّع نسخة</button></div>' +
+      '<input type="file" id="imp" accept="application/json" style="display:none">' +
+      "</div>";
+    return h;
+  }
+
+  function viewMissing() { return top("مش موجود", "#/") + '<p class="empty">الصفحة دي مش موجودة.</p>'; }
+  function field(label, input) { return '<label class="fld"><span>' + label + "</span>" + input + "</label>"; }
+
+  /* ---------------- الراوتر ---------------- */
+  var ROUTES = {
+    "": viewHome,
+    students: viewStudents,
+    "student-new": viewStudentNew,
+    student: function (id) { return viewStudent(id); },
+    groups: viewGroups,
+    "group-new": viewGroupNew,
+    attend: function (gid) { return viewAttend(gid); },
+    calendar: viewCalendar,
+    about: viewAbout
+  };
+  function route() {
+    var parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+    var key = parts[0] || "";
+    var fn = ROUTES[key];
+    app.innerHTML = fn ? fn(parts[1]) : viewMissing();
+    window.scrollTo(0, 0);
+  }
+  window.addEventListener("hashchange", route);
+
+  /* ---------------- الأحداث ---------------- */
+  var draft = {};   /* الحضور اللي لسه ما اتحفظش */
+
+  document.addEventListener("click", function (e) {
+    var t = e.target.closest ? e.target.closest("[data-act],[data-att]") : null;
+    if (!t) return;
+    if (t.hasAttribute("data-att")) {
+      var sid = t.getAttribute("data-att");
+      draft[sid] = t.getAttribute("data-val");
+      var row = t.parentNode;
+      [].forEach.call(row.querySelectorAll(".segbtn"), function (b) { b.className = "segbtn" + (b === t ? " on " + draft[sid] : ""); });
+      return;
+    }
+    var a = t.getAttribute("data-act");
+    if (a === "add-student") {
+      var f = document.getElementById("f");
+      var name = f.name.value.trim();
+      if (name.length < 2) { alert("اكتب اسم الطالب."); return; }
+      DB.students.push({ id: uid(), name: name, phone: f.phone.value.trim(), group: f.group.value, fee: +f.fee.value || 0, note: f.note.value.trim() });
+      save(); location.hash = "#/students"; return;
+    }
+    if (a === "add-group") {
+      var g2 = document.getElementById("f");
+      var nm = g2.name.value.trim();
+      if (nm.length < 2) { alert("اكتب اسم المجموعة."); return; }
+      var days = [].slice.call(g2.querySelectorAll('input[name="d"]:checked')).map(function (x) { return +x.value; });
+      DB.groups.push({ id: uid(), name: nm, days: days, time: g2.time.value.trim(), fee: +g2.fee.value || 0 });
+      save(); location.hash = "#/groups"; return;
+    }
+    if (a === "add-pay") {
+      var pf = document.getElementById("payf");
+      var amt = +pf.amount.value;
+      if (!amt) { alert("اكتب المبلغ."); return; }
+      DB.pays.push({ id: uid(), student: t.getAttribute("data-id"), amount: amt, date: today(), note: pf.note.value.trim() });
+      save(); route(); return;
+    }
+    if (a === "save-att") {
+      var gid = t.getAttribute("data-g"), d = t.getAttribute("data-d");
+      var ss = sessionFor(gid, d);
+      if (!ss) { ss = { id: uid(), group: gid, date: d }; DB.sessions.push(ss); }
+      DB.att[ss.id] = DB.att[ss.id] || {};
+      Object.keys(draft).forEach(function (sid) { DB.att[ss.id][sid] = draft[sid]; });
+      draft = {};
+      save();
+      alert("اتحفظ. الحضور اتسجل لـ " + ar(Object.keys(DB.att[ss.id]).length) + " طالب.");
+      location.hash = "#/"; return;
+    }
+    if (a === "del-student") {
+      if (!confirm("تمسح الطالب؟ ده مش بيتمسح منه حاجة غير بياناته.")) return;
+      var id = t.getAttribute("data-id");
+      DB.students = DB.students.filter(function (s) { return s.id !== id; });
+      DB.pays = DB.pays.filter(function (p) { return p.student !== id; });
+      save(); location.hash = "#/students"; return;
+    }
+    if (a === "export") {
+      var blob = new Blob([JSON.stringify(DB, null, 1)], { type: "application/json" });
+      var u = URL.createObjectURL(blob), link = document.createElement("a");
+      link.href = u; link.download = "hissa-" + today() + ".json"; link.click();
+      setTimeout(function () { URL.revokeObjectURL(u); }, 3000); return;
+    }
+    if (a === "import") { var inp = document.getElementById("imp"); if (inp) inp.click(); return; }
+  });
+
+  document.addEventListener("change", function (e) {
+    if (e.target.id !== "imp" || !e.target.files || !e.target.files[0]) return;
+    var r = new FileReader();
+    r.onload = function () {
+      try {
+        var d = JSON.parse(r.result);
+        if (!d.students) throw 0;
+        DB = d; save(); route();
+      } catch (err) { alert("الملف مش نسخة صالحة."); }
+    };
+    r.readAsText(e.target.files[0]);
+  });
+
+  document.title = "حِصَّة — للمدرس";
+  route();
+  if ("serviceWorker" in navigator && location.protocol === "https:") {
+    window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
+  }
+})();
