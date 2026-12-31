@@ -787,7 +787,7 @@
   }
   function lsArrHtml() {
     var a = LS.arr, h = '<div class="card"><div class="fld"><span>لعبة: رتّب الجملة</span></div>' +
-      '<div class="lsline">' + (a.built.length ? a.built.map(function (w) { return '<span class="chip2">' + esc(w) + "</span>"; }).join("") : '<span class="muted">دوس على الكلمات بالترتيب</span>') + "</div>";
+      '<div class="lsline">' + (a.built.length ? a.built.map(function (i) { return '<span class="chip2">' + esc(a.words[i]) + "</span>"; }).join("") : '<span class="muted">دوس على الكلمات بالترتيب</span>') + "</div>";
     h += '<div class="lsbank">' + a.words.map(function (w, i) {
       return a.built.indexOf(i) >= 0 ? "" : '<button class="chip2 btnish" type="button" data-act="ls-word" data-n="' + i + '">' + esc(w) + "</button>";
     }).join("") + "</div>";
