@@ -26,8 +26,8 @@
     return new Promise(function (res, rej) {
       var x = new XMLHttpRequest();
       var m = (opt && opt.method) || "GET";
-    if (m === "GET") path += (path.indexOf("?") >= 0 ? "&" : "?") + "_=" + Date.now();
     x.open(m, SB.url + path, true);
+    if (m === "GET") x.setRequestHeader("Cache-Control", "no-cache");
       x.setRequestHeader("apikey", SB.key);
       x.setRequestHeader("Authorization", "Bearer " + SB.key);
       x.setRequestHeader("Content-Type", "application/json");

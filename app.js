@@ -382,8 +382,8 @@
     return new Promise(function (res, rej) {
       var x = new XMLHttpRequest();
       var m = (opt && opt.method) || "GET";
-    if (m === "GET") path += (path.indexOf("?") >= 0 ? "&" : "?") + "_=" + Date.now();
     x.open(m, SB.url + path, true);
+    if (m === "GET") x.setRequestHeader("Cache-Control", "no-cache");
       x.setRequestHeader("apikey", SB.key);
       x.setRequestHeader("Authorization", "Bearer " + SB.key);
       x.setRequestHeader("Content-Type", "application/json");
@@ -477,6 +477,7 @@
         : '<button class="btn" type="button" data-act="qz-end">خلّص واعرض النتيجة</button>') +
       "</div>";
     if (QZ.idx >= 0 && QZ.idx + 1 < QZ.qs.length) h += '<div class="quick"><button class="btn ghost" type="button" data-act="qz-end">خلّص دلوقتي</button></div>';
+    if (QZ.off) h += '<div class="warnbox">النت مش واصل. التحدي محتاج نت عشان الطلبة يدخلوا.</div>';
     if (QZ.msg) h += '<div class="note">' + esc(QZ.msg) + "</div>";
     return h;
   }
@@ -534,10 +535,15 @@
       ]).then(function (a) {
         QZ.players = a[0] || [];
         QZ.answers = a[1] || [];
+        QZ.off = 0;
         var el = document.getElementById("qzLive");
         if (el) el.innerHTML = qzLiveHtml();
       });
-    })["catch"](function () {});
+    })["catch"](function () {
+      QZ.off = 1;
+      var el = document.getElementById("qzLive");
+      if (el) el.innerHTML = qzLiveHtml();
+    });
   }
   function qzFinish() {
     qzStop();
