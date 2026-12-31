@@ -263,7 +263,7 @@
       field("اسمك (اختياري)", '<input id="cteacher" value="' + esc(CERT.teacher) + '" placeholder="مثال: أ. منى">') +
       '<div class="fld"><span>الشكل</span><div class="seg">' +
         [1, 2, 3].map(function (n) {
-          return '<button type="button" class="segbtn' + (CERT.design === n ? " on" : "") + '" data-act="cert-design" data-n="' + n + '">' + ["كلاسيك", "أزرق", "وردي"][n - 1] + "</button>";
+          return '<button type="button" class="segbtn p' + (CERT.design === n ? " on" : "") + '" data-act="cert-design" data-n="' + n + '">' + ["كلاسيك", "أزرق", "وردي"][n - 1] + "</button>";
         }).join("") +
       "</div></div></div>";
     h += certCardHtml();
@@ -339,6 +339,7 @@
     x.fillText("التوقيع", 140, 1025);
     return c;
   }
+  window.__certDraw = function () { return certDraw(); };
   function certDownload() {
     var c = certDraw();
     try {
