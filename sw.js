@@ -1,4 +1,4 @@
-var V = "hissa-v10";
+var V = "hissa-v11";
 var FILES = ["./", "index.html", "app.js", "style.css", "manifest.webmanifest"];
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(V).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));

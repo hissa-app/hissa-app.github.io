@@ -647,7 +647,7 @@
   /* ---------------- الدرس لألعاب ---------------- */
   var LS = { mode: "setup", text: "", qs: [], arr: null, i: 0, score: 0, picked: -1, feedback: "", done: 0 };
   var STOP = {};
-  ("من في على إلى عن أن إن كان كانت هذا هذه ذلك التي الذي مع ثم قد لا ما هو هي هم كل بعض بعد قبل بين عند كما لكن أو و يا به له بها فيه منها عليها إلى ان الى كانوا كذلك حتى إذا لو غير سوى أي أيام يوم سنة سنوات شهر".split(" ")).forEach(function (w) { STOP[w] = 1; });
+  ("من في على إلى عن أن إن كان كانت هذا هذه ذلك التي الذي مع ثم قد لا ما هو هي هم كل بعض بعد قبل بين عند كما لكن أو و يا به له بها فيه منها عليها إلى ان الى كانوا كذلك حتى إذا لو غير سوى أي أيام يوم سنة سنوات شهر عندما بينما حيث لذلك أيضا كذلك عليه عليها فيه فيها منه منها تسمى يمكن يكون تكون وهو وهي مثل حوالي جميع".split(" ")).forEach(function (w) { STOP[w] = 1; });
 
   function lsClean(t) {
     return String(t || "").replace(/[\u064B-\u0652\u0640]/g, "").replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").trim();
@@ -688,13 +688,15 @@
   function lsGenerate(text) {
     var sents = lsSentences(text), keys = lsKeywords(sents), qs = [], used = {}, i, j;
     for (i = 0; i < sents.length && qs.length < 8; i++) {
-      var ws = sents[i].split(" "), best = -1, bestLen = 0;
+      var ws = sents[i].split(" "), best = -1, bestLen = 0, stems = [];
+      for (j = 0; j < ws.length; j++) stems.push(lsStem(ws[j].replace(/^و/, "").replace(/[«»"'()\[\]،:؛\-]/g, "")));
       for (j = 0; j < ws.length; j++) {
-        var st = lsStem(ws[j].replace(/[«»"'()\[\]،:؛\-]/g, ""));
-        if (keys.indexOf(st) >= 0 && st.length > bestLen && !used[st]) { best = j; bestLen = st.length; }
+        var st = stems[j], twice = 0, q2;
+        for (q2 = 0; q2 < stems.length; q2++) if (stems[q2] === st) twice++;
+        if (keys.indexOf(st) >= 0 && st.length > bestLen && !used[st] && twice === 1) { best = j; bestLen = st.length; }
       }
       if (best < 0) continue;
-      var word = ws[best].replace(/[«»"'()\[\]،:؛\-]/g, "");
+      var word = ws[best].replace(/^و/, "").replace(/[«»"'()\[\]،:؛\-]/g, "");
       var stem = lsStem(word);
       used[stem] = 1;
       var gaps = ws.slice();
