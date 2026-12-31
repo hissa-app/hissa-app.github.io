@@ -28,6 +28,7 @@
   try { DB = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { DB = null; }
   if (!DB || !DB.students) DB = { students: [], groups: [], sessions: [], att: {}, pays: [], sound: true, seeded: false };
   if (!DB.cert) DB.cert = { teacher: "", design: 1 };
+  if (!DB.quiz) DB.quiz = [];
   function save() { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) {} }
 
   function student(id) { for (var i = 0; i < DB.students.length; i++) if (DB.students[i].id === id) return DB.students[i]; return null; }
@@ -91,6 +92,7 @@
     else h += todaySessions.map(function (g) {
       return '<a class="card row" href="#/attend/' + g.id + '"><span class="ico">👥</span><span class="grow"><b>' + esc(g.name) + '</b><small>' + esc(g.time || "") + " · " + ar(studentsOf(g.id).length) + " طالب</small></span><span class=\"go\">›</span></a>";
     }).join("");
+    h += '<a class="card row" href="#/quiz"><span class="ico">⚡</span><span class="grow"><b>تحدي مباشر</b><small>الطلبة يدخلوا بكود من موبايلاتهم والترتيب بيتحرك</small></span><span class="go">›</span></a>';
     h += '<a class="card row" href="#/cert"><span class="ico">🏅</span><span class="grow"><b>شهادة تقدير</b><small>اعمل شهادة لطالب واحفظها صورة أو اطبعها</small></span><span class="go">›</span></a>';
     h += '<div class="quick">' +
       '<a class="btn" href="#/student-new">➕ طالب جديد</a>' +
@@ -371,6 +373,252 @@
     }
   }
 
+
+  /* ---------------- تحدي مباشر ---------------- */
+  var SB = { url: "https://thsgkxetpbqlokmgwncs.supabase.co/rest/v1/", key: "sb_publishable_vzsGb_E8B7_uOvKOAMlZ6A_pYotcEr1" };
+  var QZ = { code: "", title: "", qs: [], idx: -1, state: "", q_at: 0, secs: 30, players: [], answers: [], timer: 0, busy: false, msg: "", bulk: false, c: 0 };
+
+  function sb(path, opt) {
+    return new Promise(function (res, rej) {
+      var x = new XMLHttpRequest();
+      x.open((opt && opt.method) || "GET", SB.url + path, true);
+      x.setRequestHeader("apikey", SB.key);
+      x.setRequestHeader("Authorization", "Bearer " + SB.key);
+      x.setRequestHeader("Content-Type", "application/json");
+      x.setRequestHeader("Prefer", "return=representation");
+      x.onload = function () {
+        if (x.status >= 200 && x.status < 300) {
+          var d = null;
+          try { d = JSON.parse(x.responseText); } catch (e) {}
+          res(d);
+        } else { rej(new Error("sb" + x.status)); }
+      };
+      x.onerror = function () { rej(new Error("net")); };
+      x.send(opt && opt.body ? JSON.stringify(opt.body) : null);
+    });
+  }
+  function qzStop() { if (QZ.timer) { clearInterval(QZ.timer); QZ.timer = 0; } }
+  function qzNew() {
+    qzStop();
+    QZ.code = ""; QZ.qs = []; QZ.idx = -1; QZ.state = ""; QZ.players = []; QZ.answers = [];
+    QZ.msg = ""; QZ.busy = false; QZ.bulk = false; QZ.title = ""; QZ.c = 0;
+    DB.live = null; save();
+  }
+  function qzCode() { return String(Math.floor(1000 + Math.random() * 9000)); }
+
+  function viewQuiz() {
+    if (!QZ.code && DB.live && DB.live.code) { QZ.code = DB.live.code; QZ.title = DB.live.title || ""; }
+    var h = top("تحدي مباشر", "#/");
+    if (!QZ.code) return h + qzSetupHtml();
+    if (QZ.state === "end") return h + qzReportHtml();
+    h += '<div id="qzLive">' + qzLiveHtml() + "</div>";
+    qzStart();
+    return h;
+  }
+
+  function qzSetupHtml() {
+    var h = "";
+    h += '<div class="card">' +
+      '<div class="fld"><span>اسم التحدي</span><input id="qzTitle" placeholder="مثال: مراجعة الدرس التالت" value="' + esc(QZ.title) + '"></div>' +
+      '<div class="fld"><span>السؤال</span><input id="qzQ" placeholder="اكتب السؤال"></div>' +
+      '<div class="fld"><span>الاختيارات</span>' +
+        [0, 1, 2, 3].map(function (i) { return '<input id="qzO' + i + '" class="qzopt" placeholder="اختيار ' + ar(i + 1) + '">'; }).join("") +
+      "</div>" +
+      '<div class="fld"><span>الصح فين؟</span><div class="seg">' +
+        [0, 1, 2, 3].map(function (i) { return '<button type="button" class="segbtn p' + (QZ.c === i ? " on" : "") + '" data-act="qz-c" data-n="' + i + '">' + ar(i + 1) + "</button>"; }).join("") +
+      "</div></div>" +
+      '<button class="btn" type="button" data-act="qz-add">➕ ضيف السؤال</button>' +
+      "</div>";
+    if (QZ.qs.length) {
+      h += '<div class="card"><div class="fld"><span>الأسئلة (' + ar(QZ.qs.length) + ")</span></div>" +
+        QZ.qs.map(function (q, i) {
+          return '<div class="qzrow"><span class="grow"><b>' + ar(i + 1) + ". " + esc(q.q) + "</b><small>" + esc(q.o.join(" · ")) + "</small></span>" +
+            '<button class="x" type="button" data-act="qz-del" data-n="' + i + '">✕</button></div>';
+        }).join("") + "</div>";
+    }
+    h += '<div class="card"><div class="fld"><span>أو لزق أسئلة كلها مرة واحدة</span>' +
+      '<textarea id="qzBulk" rows="4" placeholder="السؤال | اختيار | اختيار | *الاختيار الصح&#10;كل سؤال في سطر"></textarea></div>' +
+      '<button class="btn ghost" type="button" data-act="qz-bulk">ضيف من اللزق</button>' +
+      '<div class="note">حط نجمة * قبل الاختيار الصح.</div></div>';
+    h += '<button class="btn big" type="button" data-act="qz-start"' + (QZ.qs.length ? "" : " disabled") + ">ابدأ التحدي</button>";
+    if (QZ.msg) h += '<div class="note">' + esc(QZ.msg) + "</div>";
+    return h;
+  }
+
+  function qzLiveHtml() {
+    var h = "";
+    h += '<div class="card qzcode"><div class="note">كود التحدي</div><div class="qzbig">' + esc(QZ.code) + "</div>" +
+      '<div class="note">الطلبة يفتحوا <b>hissa-app.github.io/p</b> ويكتبوا الكود</div></div>';
+    var rank = qzRank();
+    var n = QZ.players.length;
+    var cur = QZ.idx >= 0 ? QZ.qs[QZ.idx] : null;
+    if (cur) {
+      var ansN = 0, i;
+      for (i = 0; i < QZ.answers.length; i++) if (QZ.answers[i].qidx === QZ.idx) ansN++;
+      h += '<div class="card"><div class="qzmeta"><span>سؤال ' + ar(QZ.idx + 1) + " من " + ar(QZ.qs.length) + "</span><span>" + ar(ansN) + " من " + ar(n) + " جاوبوا</span></div>" +
+        '<div class="qzq">' + esc(cur.q) + "</div>" +
+        cur.o.map(function (t, k) { return '<div class="qzop' + (k === cur.c ? " right" : "") + '">' + esc(t) + "</div>"; }).join("") +
+        "</div>";
+    } else {
+      h += '<div class="card"><div class="qzmeta"><span>دخلوا التحدي</span><span>' + ar(n) + "</span></div>" +
+        (n ? QZ.players.map(function (p) { return '<span class="chip">' + esc(p.name) + "</span>"; }).join("") : '<div class="note">لسه محدش دخل.</div>') + "</div>";
+    }
+    if (rank.length) {
+      h += '<div class="card"><div class="fld"><span>الترتيب</span></div><ol class="qzrank">' +
+        rank.map(function (r, i) {
+          return '<li><span class="n">' + ar(i + 1) + '</span><span class="grow">' + esc(r.name) + '</span><b>' + ar(r.ok * 10) + "</b></li>";
+        }).join("") + "</ol></div>";
+    }
+    h += '<div class="quick">' +
+      (QZ.idx + 1 < QZ.qs.length
+        ? '<button class="btn" type="button" data-act="qz-next">' + (QZ.idx < 0 ? "ابدأ أول سؤال" : "السؤال اللي بعده") + "</button>"
+        : '<button class="btn" type="button" data-act="qz-end">خلّص واعرض النتيجة</button>') +
+      "</div>";
+    if (QZ.idx >= 0 && QZ.idx + 1 < QZ.qs.length) h += '<div class="quick"><button class="btn ghost" type="button" data-act="qz-end">خلّص دلوقتي</button></div>';
+    if (QZ.msg) h += '<div class="note">' + esc(QZ.msg) + "</div>";
+    return h;
+  }
+
+  function qzRank() {
+    var m = {}, i, a;
+    for (i = 0; i < QZ.players.length; i++) m[QZ.players[i].id] = { name: QZ.players[i].name, ok: 0, ms: 0 };
+    for (i = 0; i < QZ.answers.length; i++) {
+      a = QZ.answers[i];
+      if (!m[a.pid]) continue;
+      if (a.ok) m[a.pid].ok++;
+      m[a.pid].ms += a.ms || 0;
+    }
+    var list = [];
+    for (var k in m) if (m.hasOwnProperty(k)) list.push(m[k]);
+    list.sort(function (x, y) { return y.ok - x.ok || x.ms - y.ms; });
+    return list;
+  }
+
+  function qzReportHtml() {
+    var rank = qzRank(), h = "";
+    h += '<div class="card"><div class="fld"><span>' + esc(QZ.title || "تحدي") + "</span></div>" +
+      '<div class="note">' + ar(QZ.players.length) + " طالب · " + ar(QZ.qs.length) + " سؤال</div></div>";
+    h += '<div class="card"><div class="fld"><span>الترتيب النهائي</span></div><ol class="qzrank">' +
+      rank.map(function (r, i) {
+        return '<li><span class="n">' + ar(i + 1) + '</span><span class="grow">' + esc(r.name) + '</span><b>' + ar(r.ok) + " / " + ar(QZ.qs.length) + "</b></li>";
+      }).join("") + "</ol></div>";
+    h += '<div class="card"><div class="fld"><span>كل سؤال</span></div>' +
+      QZ.qs.map(function (q, i) {
+        var ok = 0, tot = 0;
+        QZ.answers.forEach(function (a) { if (a.qidx === i) { tot++; if (a.ok) ok++; } });
+        return '<div class="qzrow"><span class="grow"><b>' + ar(i + 1) + ". " + esc(q.q) + "</b><small>" + ar(ok) + " صح من " + ar(tot) + "</small></span></div>";
+      }).join("") + "</div>";
+    h += '<div class="quick"><button class="btn" type="button" data-act="qz-fresh">تحدي جديد</button></div>';
+    return h;
+  }
+
+  function qzStart() {
+    qzStop();
+    QZ.timer = setInterval(qzTick, 2200);
+    setTimeout(qzTick, 300);
+  }
+  function qzTick() {
+    if (location.hash.indexOf("#/quiz") !== 0 || !QZ.code) { qzStop(); return; }
+    sb("hz_rooms?code=eq." + QZ.code + "&select=code,title,idx,state,secs,q_at,qs").then(function (r) {
+      if (!r || !r.length) { qzStop(); qzNew(); route(); return; }
+      var room = r[0];
+      QZ.title = room.title || QZ.title;
+      QZ.idx = room.idx; QZ.state = room.state; QZ.secs = room.secs || 30;
+      QZ.qs = room.qs || QZ.qs;
+      if (QZ.state === "end") { qzFinish(); return; }
+      return Promise.all([
+        sb("hz_players?code=eq." + QZ.code + "&select=id,name&order=joined_at.asc"),
+        sb("hz_answers?code=eq." + QZ.code + "&select=pid,qidx,choice,ok,ms")
+      ]).then(function (a) {
+        QZ.players = a[0] || [];
+        QZ.answers = a[1] || [];
+        var el = document.getElementById("qzLive");
+        if (el) el.innerHTML = qzLiveHtml();
+      });
+    })["catch"](function () {});
+  }
+  function qzFinish() {
+    qzStop();
+    if (!QZ.saved) {
+      QZ.saved = 1;
+      if (!DB.quiz) DB.quiz = [];
+      DB.quiz.unshift({ title: QZ.title || "تحدي", date: iso(), n: QZ.players.length, qs: QZ.qs.length, rank: qzRank().slice(0, 20) });
+      DB.quiz = DB.quiz.slice(0, 30);
+      DB.live = null;
+      save();
+    }
+    route();
+  }
+
+  function qzTitleGrab() {
+    var el = document.getElementById("qzTitle");
+    if (el) QZ.title = el.value.trim();
+  }
+  function qzAdd() {
+    var q = (document.getElementById("qzQ") || {}).value || "";
+    q = q.trim();
+    var os = [], i, v;
+    for (i = 0; i < 4; i++) {
+      v = ((document.getElementById("qzO" + i) || {}).value || "").trim();
+      if (v) os.push(v);
+    }
+    if (!q) { QZ.msg = "اكتب السؤال"; route(); return; }
+    if (os.length < 2) { QZ.msg = "اكتب اختيارين على الأقل"; route(); return; }
+    qzTitleGrab();
+    QZ.qs.push({ q: q, o: os, c: Math.min(QZ.c, os.length - 1) });
+    QZ.msg = "";
+    route();
+  }
+  function qzBulk() {
+    var el = document.getElementById("qzBulk");
+    var txt = el ? el.value : "";
+    var lines = txt.split("\n"), added = 0, i;
+    for (i = 0; i < lines.length; i++) {
+      var ln = lines[i].trim();
+      if (!ln) continue;
+      var parts = ln.split("|"), q = "", os = [], c = 0, k;
+      for (k = 0; k < parts.length; k++) {
+        var pz = parts[k].trim();
+        if (!pz) continue;
+        if (k === 0) { q = pz; continue; }
+        if (pz.charAt(0) === "*") { c = os.length; pz = pz.slice(1).trim(); }
+        os.push(pz);
+      }
+      if (q && os.length >= 2) { QZ.qs.push({ q: q, o: os, c: Math.min(c, os.length - 1) }); added++; }
+    }
+    qzTitleGrab();
+    QZ.msg = added ? "زوّدنا " + ar(added) + " سؤال" : "مفيش سطور مفهومة. كل سؤال في سطر والاختيارات بينهم |";
+    route();
+  }
+  function qzCreate() {
+    if (QZ.busy) return;
+    if (!QZ.qs.length) { QZ.msg = "ضيف سؤال الأول"; route(); return; }
+    QZ.busy = true;
+    var code = qzCode();
+    var title = QZ.title || "تحدي";
+    sb("hz_rooms", { method: "POST", body: [{ code: code, title: title, qs: QZ.qs, idx: -1, state: "open", secs: 30 }] })
+      .then(function () {
+        QZ.code = code; QZ.state = "open"; QZ.idx = -1; QZ.busy = false; QZ.msg = ""; QZ.saved = 0;
+        DB.live = { code: code, title: title };
+        save();
+        route();
+        return sb("hz_rooms?created_at=lt." + new Date(Date.now() - 864e5).toISOString(), { method: "DELETE" })["catch"](function () {});
+      })
+      ["catch"](function (e) {
+        QZ.busy = false;
+        QZ.msg = /sb409/.test(String(e && e.message)) ? "جرّب تاني" : "محتاج نت عشان تبدأ التحدي";
+        route();
+      });
+  }
+  function qzSetIdx(n) {
+    sb("hz_rooms?code=eq." + QZ.code, { method: "PATCH", body: { idx: n, state: "q", q_at: new Date().toISOString() } })
+      .then(function () { qzTick(); })["catch"](function () { QZ.msg = "النت مش واصل"; route(); });
+  }
+  function qzEnd() {
+    sb("hz_rooms?code=eq." + QZ.code, { method: "PATCH", body: { state: "end" } })
+      .then(function () { QZ.state = "end"; qzFinish(); })["catch"](function () { QZ.msg = "النت مش واصل"; route(); });
+  }
+
   function viewAbout() {
     var h = top("عن حِصَّة", "#/");
     h += '<div class="about">' +
@@ -406,6 +654,7 @@
     attend: function (gid) { return viewAttend(gid); },
     calendar: viewCalendar,
     cert: viewCert,
+    quiz: viewQuiz,
     about: viewAbout
   };
   function route() {
@@ -442,6 +691,19 @@
       return;
     }
     var a = t.getAttribute("data-act");
+    if (a === "qz-c") {
+      QZ.c = +t.getAttribute("data-n");
+      var bs = t.parentNode.querySelectorAll(".segbtn"), bi;
+      for (bi = 0; bi < bs.length; bi++) bs[bi].className = "segbtn p" + (+bs[bi].getAttribute("data-n") === QZ.c ? " on" : "");
+      return;
+    }
+    if (a === "qz-add") { qzAdd(); return; }
+    if (a === "qz-bulk") { qzBulk(); return; }
+    if (a === "qz-del") { QZ.qs.splice(+t.getAttribute("data-n"), 1); route(); return; }
+    if (a === "qz-start") { qzTitleGrab(); qzCreate(); return; }
+    if (a === "qz-next") { qzSetIdx(QZ.idx + 1); return; }
+    if (a === "qz-end") { qzEnd(); return; }
+    if (a === "qz-fresh") { qzNew(); route(); return; }
     if (a === "cert-png") { certSave(); return; }
     if (a === "cert-print") { window.print(); return; }
     if (a === "cert-design") {

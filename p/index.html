@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>حِصَّة — تحدي</title>
+<meta name="theme-color" content="#0D5A46">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#FBF7EC;color:#1B2B26;font-family:-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;-webkit-text-size-adjust:100%}
+.wrap{max-width:520px;margin:0 auto;padding:16px 14px 40px}
+.brand{text-align:center;color:#0D5A46;font-weight:800;font-size:22px;margin:10px 0 2px}
+.sub{text-align:center;color:#7A7A6E;font-size:14px;margin-bottom:14px}
+.card{background:#fff;border:1px solid #E7E0CC;border-radius:16px;padding:16px;margin:10px 0;box-shadow:0 4px 14px rgba(0,0,0,.05)}
+label{display:block;font-size:13px;color:#7A7A6E;margin:10px 0 4px}
+input{width:100%;font:inherit;font-size:17px;padding:12px;border:1px solid #DED7C4;border-radius:12px;background:#FDFBF4;color:inherit}
+input.code{font-size:30px;text-align:center;letter-spacing:10px;font-weight:800;padding:10px}
+.btn{display:block;width:100%;border:0;border-radius:14px;background:#0D5A46;color:#fff;font:inherit;font-size:17px;font-weight:700;padding:14px;margin-top:14px;cursor:pointer}
+.btn:disabled{opacity:.5}
+.opt{display:block;width:100%;text-align:right;border:1px solid #DED7C4;background:#fff;border-radius:14px;font:inherit;font-size:17px;padding:14px 16px;margin:8px 0;cursor:pointer;color:inherit}
+.opt:active{background:#EFEAD9}
+.opt.sel{background:#0D5A46;color:#fff;border-color:#0D5A46}
+.q{font-size:20px;font-weight:700;line-height:1.6;margin:6px 0 12px}
+.meta{display:flex;justify-content:space-between;font-size:13px;color:#7A7A6E}
+.rank{list-style:none;padding:0;margin:8px 0}
+.rank li{display:flex;justify-content:space-between;padding:10px 12px;border-radius:12px;background:#FBF7EC;margin:6px 0;font-size:16px}
+.rank li.me{background:#0D5A46;color:#fff}
+.rank b{font-weight:800}
+.ok{color:#0D5A46;font-weight:800}
+.big{font-size:44px;font-weight:800;text-align:center;color:#0D5A46;margin:8px 0}
+.note{color:#7A7A6E;font-size:13px;line-height:1.7;text-align:center}
+.err{color:#B42318;font-size:14px;text-align:center;margin-top:8px}
+.hide{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">حِصَّة</div>
+  <div class="sub" id="sub">تحدي مباشر</div>
+  <div id="app"></div>
+</div>
+<script src="play.js?v=1"></script>
+</body>
+</html>
