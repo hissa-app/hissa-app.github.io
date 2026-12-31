@@ -92,6 +92,7 @@
     else h += todaySessions.map(function (g) {
       return '<a class="card row" href="#/attend/' + g.id + '"><span class="ico">👥</span><span class="grow"><b>' + esc(g.name) + '</b><small>' + esc(g.time || "") + " · " + ar(studentsOf(g.id).length) + " طالب</small></span><span class=\"go\">›</span></a>";
     }).join("");
+    h += '<a class="card row" href="#/lesson"><span class="ico">🎲</span><span class="grow"><b>الدرس لألعاب</b><small>الزق الدرس ويطلع منه أسئلة ولعبة للطالب</small></span><span class="go">›</span></a>';
     h += '<a class="card row" href="#/quiz"><span class="ico">⚡</span><span class="grow"><b>تحدي مباشر</b><small>الطلبة يدخلوا بكود من موبايلاتهم والترتيب بيتحرك</small></span><span class="go">›</span></a>';
     h += '<a class="card row" href="#/cert"><span class="ico">🏅</span><span class="grow"><b>شهادة تقدير</b><small>اعمل شهادة لطالب واحفظها صورة أو اطبعها</small></span><span class="go">›</span></a>';
     h += '<div class="quick">' +
@@ -558,6 +559,21 @@
     route();
   }
 
+  function lsGen() {
+    var el = document.getElementById("lsText");
+    LS.text = el ? el.value : "";
+    var g = lsGenerate(LS.text);
+    LS.qs = g.qs;
+    LS.sents = g.sents;
+    LS.arr = null;
+    LS.mode = g.qs.length ? "result" : "setup";
+    if (!g.qs.length) LS.text = LS.text + "";
+    route();
+    if (!g.qs.length) {
+      var box = document.querySelector(".note");
+      if (box) box.innerHTML = "النص ده قصير أوي أو مش فيه جمل كاملة. الزق فقرة كاملة من الدرس (جمل فيها ٤ كلمات أو أكتر).";
+    }
+  }
   function qzTitleGrab() {
     var el = document.getElementById("qzTitle");
     if (el) QZ.title = el.value.trim();
@@ -627,6 +643,159 @@
       .then(function () { QZ.state = "end"; qzFinish(); })["catch"](function () { QZ.msg = "النت مش واصل"; route(); });
   }
 
+
+  /* ---------------- الدرس لألعاب ---------------- */
+  var LS = { mode: "setup", text: "", qs: [], arr: null, i: 0, score: 0, picked: -1, feedback: "", done: 0 };
+  var STOP = {};
+  ("من في على إلى عن أن إن كان كانت هذا هذه ذلك التي الذي مع ثم قد لا ما هو هي هم كل بعض بعد قبل بين عند كما لكن أو و يا به له بها فيه منها عليها إلى ان الى كانوا كذلك حتى إذا لو غير سوى أي أيام يوم سنة سنوات شهر".split(" ")).forEach(function (w) { STOP[w] = 1; });
+
+  function lsClean(t) {
+    return String(t || "").replace(/[\u064B-\u0652\u0640]/g, "").replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").trim();
+  }
+  function lsSentences(t) {
+    var raw = lsClean(t).split(/[.؟!؛\n]+/), out = [], i, x;
+    for (i = 0; i < raw.length; i++) {
+      x = raw[i].replace(/^[\s،,:-]+|[\s،,:-]+$/g, "");
+      if (x.length >= 18 && x.split(" ").length >= 4) out.push(x);
+    }
+    return out;
+  }
+  function lsStem(w) {
+    var x = w.replace(/^(وال|بال|كال|فال|ال|و|ف|ب|ك|ل)/, "");
+    return x.length >= 3 ? x : w;
+  }
+  function lsKeywords(sents) {
+    var f = {}, i, j, ws, w, k, list = [];
+    for (i = 0; i < sents.length; i++) {
+      ws = sents[i].split(" ");
+      for (j = 0; j < ws.length; j++) {
+        w = ws[j].replace(/[«»"'()\[\]،:؛\-]/g, "");
+        if (w.length < 4 || STOP[w]) continue;
+        k = lsStem(w);
+        if (k.length < 3 || STOP[k]) continue;
+        f[k] = (f[k] || 0) + 1;
+      }
+    }
+    for (k in f) if (f.hasOwnProperty(k)) list.push({ w: k, n: f[k] });
+    list.sort(function (a, b) { return b.n - a.n || b.w.length - a.w.length; });
+    return list.slice(0, 24).map(function (x) { return x.w; });
+  }
+  function lsShuffle(a) {
+    var b = a.slice(), i, j, t;
+    for (i = b.length - 1; i > 0; i--) { j = Math.floor(Math.random() * (i + 1)); t = b[i]; b[i] = b[j]; b[j] = t; }
+    return b;
+  }
+  function lsGenerate(text) {
+    var sents = lsSentences(text), keys = lsKeywords(sents), qs = [], used = {}, i, j;
+    for (i = 0; i < sents.length && qs.length < 8; i++) {
+      var ws = sents[i].split(" "), best = -1, bestLen = 0;
+      for (j = 0; j < ws.length; j++) {
+        var st = lsStem(ws[j].replace(/[«»"'()\[\]،:؛\-]/g, ""));
+        if (keys.indexOf(st) >= 0 && st.length > bestLen && !used[st]) { best = j; bestLen = st.length; }
+      }
+      if (best < 0) continue;
+      var word = ws[best].replace(/[«»"'()\[\]،:؛\-]/g, "");
+      var stem = lsStem(word);
+      used[stem] = 1;
+      var gaps = ws.slice();
+      gaps[best] = "_____";
+      var opts = [word], k = 0;
+      while (opts.length < 4 && k < keys.length) {
+        if (keys[k] !== stem && opts.indexOf(keys[k]) < 0) opts.push(keys[k]);
+        k++;
+      }
+      if (opts.length < 3) continue;
+      var right = opts.indexOf(word);
+      opts = lsShuffle(opts);
+      qs.push({ q: gaps.join(" "), o: opts, c: opts.indexOf(word) });
+    }
+    for (i = 0; i < sents.length && qs.length < 12 && i < 5; i++) {
+      var s2 = sents[i], alt = null, kk = 0;
+      for (j = 0; j < keys.length; j++) {
+        if (s2.indexOf(keys[j]) >= 0) { alt = keys[j]; break; }
+      }
+      if (!alt || keys.length < 2) continue;
+      var other = keys[(keys.indexOf(alt) + 1) % keys.length];
+      if (other === alt) continue;
+      qs.push({ q: "صح ولا غلط: " + s2.split(alt).join(other), o: ["صح", "غلط"], c: 1 });
+    }
+    return { qs: qs, sents: sents, keys: keys };
+  }
+
+  function viewLesson() {
+    var h = top("الدرس لألعاب", "#/");
+    if (LS.mode === "play") return h + lsPlayHtml();
+    if (LS.mode === "result") return h + lsResultHtml();
+    h += '<div class="card">' +
+      '<div class="fld"><span>الزق نص الدرس هنا</span><textarea id="lsText" rows="7" placeholder="اكتب أو الزق الدرس زي ما هو في الكتاب">' + esc(LS.text) + "</textarea></div>" +
+      '<button class="btn" type="button" data-act="ls-gen">حوّلها لأسئلة ولعبة</button>' +
+      "</div>";
+    h += '<div class="note">الحاجات دي بتتولّد من نص الدرس على تليفونك، من غير نت ومن غير أي حساب.<br><b>الصور:</b> التطبيق مش بيقرا صور. لو عايز تصوّر صفحة الكتاب وتطلع أسئلة لوحدها، ده محتاج خدمة قراءة صور مدفوعة — مش معمول هنا.</div>';
+    return h;
+  }
+
+  function lsResultHtml() {
+    var h = "";
+    h += '<div class="card"><div class="fld"><span>' + ar(LS.qs.length) + " سؤال + لعبة ترتيب</span></div>" +
+      '<div class="note">اتولّدوا من الدرس اللي لزقته. راجعهم قبل ما تستخدمهم.</div></div>';
+    h += '<div class="card">' + LS.qs.map(function (q, i) {
+      return '<div class="qzrow"><span class="grow"><b>' + ar(i + 1) + ". " + esc(q.q) + "</b><small>" + esc(q.o.join(" · ")) + " — الصح: " + esc(q.o[q.c]) + "</small></span></div>";
+    }).join("") + "</div>";
+    h += '<div class="quick"><button class="btn" type="button" data-act="ls-play">▶️ العبها</button>' +
+      '<button class="btn ghost" type="button" data-act="ls-toquiz">⚡ ابعتهم للتحدي المباشر</button></div>';
+    h += '<div class="quick"><button class="btn ghost" type="button" data-act="ls-reset">درس جديد</button></div>';
+    return h;
+  }
+
+  function lsPlayHtml() {
+    var q = LS.qs[LS.i], h = "";
+    if (!q) return lsScoreHtml();
+    h += '<div class="card"><div class="qzmeta"><span>سؤال ' + ar(LS.i + 1) + " من " + ar(LS.qs.length) + "</span><span>نقطتك: " + ar(LS.score) + "</span></div>" +
+      '<div class="qzq">' + esc(q.q) + "</div>";
+    for (var i = 0; i < q.o.length; i++) {
+      var cls = "opt2";
+      if (LS.picked >= 0) {
+        if (i === q.c) cls += " right";
+        else if (i === LS.picked) cls += " wrong";
+      }
+      h += '<button class="' + cls + '" type="button" data-act="ls-pick" data-n="' + i + '">' + esc(q.o[i]) + "</button>";
+    }
+    if (LS.picked >= 0) {
+      h += '<div class="note">' + (LS.picked === q.c ? "صح 👏" : "الصح: " + esc(q.o[q.c])) + "</div>" +
+        '<button class="btn" type="button" data-act="ls-next">' + (LS.i + 1 < LS.qs.length ? "السؤال اللي بعده" : "خلاص، شوف النتيجة") + "</button>";
+    }
+    h += "</div>";
+    return h;
+  }
+
+  function lsScoreHtml() {
+    var h = '<div class="card"><div class="fld"><span>خلصت الأسئلة</span></div>' +
+      '<div class="qzbig">' + ar(LS.score) + " / " + ar(LS.qs.length) + "</div></div>";
+    if (LS.arr) h += lsArrHtml();
+    h += '<div class="quick"><button class="btn" type="button" data-act="ls-again">العب تاني</button>' +
+      '<button class="btn ghost" type="button" data-act="ls-reset">درس جديد</button></div>';
+    return h;
+  }
+
+  function lsStartArr() {
+    var s = (LS.sents && LS.sents[0]) || "";
+    if (!s) { LS.arr = null; return; }
+    var ws = s.split(" ");
+    LS.arr = { words: lsShuffle(ws), built: [], answer: ws, done: 0, ok: 0 };
+  }
+  function lsArrHtml() {
+    var a = LS.arr, h = '<div class="card"><div class="fld"><span>لعبة: رتّب الجملة</span></div>' +
+      '<div class="lsline">' + (a.built.length ? a.built.map(function (w) { return '<span class="chip2">' + esc(w) + "</span>"; }).join("") : '<span class="muted">دوس على الكلمات بالترتيب</span>') + "</div>";
+    h += '<div class="lsbank">' + a.words.map(function (w, i) {
+      return a.built.indexOf(i) >= 0 ? "" : '<button class="chip2 btnish" type="button" data-act="ls-word" data-n="' + i + '">' + esc(w) + "</button>";
+    }).join("") + "</div>";
+    if (a.done) {
+      h += '<div class="note">' + (a.ok ? "تمام 👏 الجملة صح" : "الترتيب الصح: " + esc(a.answer.join(" "))) + "</div>";
+    }
+    h += '<div class="quick"><button class="btn ghost" type="button" data-act="ls-arr-reset">امسح</button></div></div>';
+    return h;
+  }
+
   function viewAbout() {
     var h = top("عن حِصَّة", "#/");
     h += '<div class="about">' +
@@ -634,10 +803,12 @@
       "<ul><li>الطلاب والمجموعات والحضور والدفعات والمواعيد — كلها على الجهاز.</li>" +
       "<li>مفيش حساب ولا تسجيل ولا رقم بيتسجل عند حد.</li>" +
       "<li>لو قفلت النت، التطبيق بيفضل شغال بعد أول فتحة.</li></ul>" +
-      "<h2>إيه اللي محتاج سيرفر (ومش موجود هنا)</h2>" +
+      "<h2>إيه اللي محتاج نت</h2>" +
+      "<ul><li>التحدي المباشر بس — وقت التحدي المعلمة والطلبة لازم يكون عندهم نت. باقي التطبيق شغال من غيره.</li></ul>" +
+      "<h2>إيه اللي لسه مش موجود</h2>" +
       "<ul><li>مزامنة بين موبايلين أو أكتر — يعني تفتح نفس البيانات من التليفون واللاب.</li>" +
       "<li>رسايل واتساب أو إشعارات تلقائية للأهل.</li>" +
-      "<li>رفع صور أو ملفات، وامتحانات بتتولّد بالذكاء الاصطناعي من صورة.</li>" +
+      "<li>قراءة صورة صفحة من الكتاب وتحويلها لأسئلة لوحدها — دي محتاجة خدمة قراءة صور مدفوعة.</li>" +
       "<li>نسخة احتياطية على السحابة.</li></ul>" +
       "<p>الحاجات دي محتاجة سيرفر مدفوع ونت، فمش موجودة هنا عن قصد — عشان محدش يوعد المدرس بحاجة مش هتشتغل على موبايل واحد.</p>" +
       "<h2>نسخة احتياطية</h2>" +
@@ -663,6 +834,7 @@
     calendar: viewCalendar,
     cert: viewCert,
     quiz: viewQuiz,
+    lesson: viewLesson,
     about: viewAbout
   };
   function route() {
@@ -699,6 +871,43 @@
       return;
     }
     var a = t.getAttribute("data-act");
+    if (a === "ls-gen") { lsGen(); return; }
+    if (a === "ls-play") { LS.mode = "play"; LS.i = 0; LS.score = 0; LS.picked = -1; LS.arr = null; route(); return; }
+    if (a === "ls-pick") {
+      if (LS.picked >= 0) return;
+      LS.picked = +t.getAttribute("data-n");
+      if (LS.picked === LS.qs[LS.i].c) LS.score++;
+      route();
+      return;
+    }
+    if (a === "ls-next") {
+      LS.i++; LS.picked = -1;
+      if (LS.i >= LS.qs.length) { LS.i = LS.qs.length; lsStartArr(); }
+      route();
+      return;
+    }
+    if (a === "ls-again") { LS.mode = "play"; LS.i = 0; LS.score = 0; LS.picked = -1; LS.arr = null; route(); return; }
+    if (a === "ls-reset") { LS.mode = "setup"; LS.text = ""; LS.qs = []; LS.arr = null; route(); return; }
+    if (a === "ls-word") {
+      if (!LS.arr || LS.arr.done) return;
+      LS.arr.built.push(+t.getAttribute("data-n"));
+      if (LS.arr.built.length === LS.arr.words.length) {
+        var got = LS.arr.built.map(function (i) { return LS.arr.words[i]; }).join(" ");
+        LS.arr.done = 1;
+        LS.arr.ok = got === LS.arr.answer.join(" ");
+      }
+      route();
+      return;
+    }
+    if (a === "ls-arr-reset") { if (LS.arr) { LS.arr.built = []; LS.arr.done = 0; LS.arr.ok = 0; } route(); return; }
+    if (a === "ls-toquiz") {
+      LS.mode = "setup";
+      QZ.code = ""; QZ.idx = -1; QZ.state = ""; QZ.players = []; QZ.answers = []; QZ.msg = "";
+      QZ.qs = LS.qs.slice(0, 12);
+      location.hash = "#/quiz";
+      route();
+      return;
+    }
     if (a === "qz-c") {
       QZ.c = +t.getAttribute("data-n");
       var bs = t.parentNode.querySelectorAll(".segbtn"), bi;

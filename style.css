@@ -126,3 +126,12 @@ textarea{font:inherit;background:#fff;border:1px solid var(--line);border-radius
 .qzrank{list-style:none;padding:0;margin:6px 0}
 .qzrank li{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:12px;background:#FBF7EC;margin:6px 0;font-size:16px}
 .qzrank .n{width:26px;height:26px;border-radius:50%;background:var(--green);color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700}
+
+/* ---------- الدرس لألعاب ---------- */
+.opt2{display:block;width:100%;text-align:right;border:1px solid var(--line);background:#FBF7EC;border-radius:12px;font:inherit;font-size:16px;padding:12px 14px;margin:7px 0;cursor:pointer;color:inherit}
+.opt2.right{background:#E8F5EF;border-color:#B9E0CE;color:#0D5A46;font-weight:700}
+.opt2.wrong{background:#FDEEEA;border-color:#F3CFC6;color:#8E3222}
+.lsline{min-height:44px;border:1px dashed var(--line);border-radius:12px;padding:8px;display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.lsbank{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+.chip2{display:inline-block;background:#FBF7EC;border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:16px}
+.btnish{cursor:pointer;font:inherit;color:inherit}
