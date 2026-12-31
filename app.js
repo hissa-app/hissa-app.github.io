@@ -340,6 +340,24 @@
     return c;
   }
   window.__certDraw = function () { return certDraw(); };
+  function certSave() {
+    var name = "شهادة-" + (CERT.name || "طالب") + ".png";
+    try {
+      certDraw().toBlob(function (b) {
+        if (!b) { certDownload(); return; }
+        var f = null;
+        try { f = new File([b], name, { type: "image/png" }); } catch (e) {}
+        if (f && navigator.canShare && navigator.canShare({ files: [f] })) {
+          navigator.share({ files: [f], title: "شهادة تقدير" })["catch"](function (err) {
+            if (err && err.name === "AbortError") return;
+            certDownload();
+          });
+          return;
+        }
+        certDownload();
+      }, "image/png");
+    } catch (e) { certDownload(); }
+  }
   function certDownload() {
     var c = certDraw();
     try {
@@ -424,7 +442,7 @@
       return;
     }
     var a = t.getAttribute("data-act");
-    if (a === "cert-png") { certDownload(); return; }
+    if (a === "cert-png") { certSave(); return; }
     if (a === "cert-print") { window.print(); return; }
     if (a === "cert-design") {
       CERT.design = +t.getAttribute("data-n");
