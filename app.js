@@ -27,6 +27,7 @@
   var DB;
   try { DB = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { DB = null; }
   if (!DB || !DB.students) DB = { students: [], groups: [], sessions: [], att: {}, pays: [], sound: true, seeded: false };
+  if (!DB.cert) DB.cert = { teacher: "", design: 1 };
   function save() { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) {} }
 
   function student(id) { for (var i = 0; i < DB.students.length; i++) if (DB.students[i].id === id) return DB.students[i]; return null; }
@@ -90,6 +91,7 @@
     else h += todaySessions.map(function (g) {
       return '<a class="card row" href="#/attend/' + g.id + '"><span class="ico">👥</span><span class="grow"><b>' + esc(g.name) + '</b><small>' + esc(g.time || "") + " · " + ar(studentsOf(g.id).length) + " طالب</small></span><span class=\"go\">›</span></a>";
     }).join("");
+    h += '<a class="card row" href="#/cert"><span class="ico">🏅</span><span class="grow"><b>شهادة تقدير</b><small>اعمل شهادة لطالب واحفظها صورة أو اطبعها</small></span><span class="go">›</span></a>';
     h += '<div class="quick">' +
       '<a class="btn" href="#/student-new">➕ طالب جديد</a>' +
       '<a class="btn ghost" href="#/group-new">➕ مجموعة</a>' +
@@ -232,6 +234,124 @@
     return h;
   }
 
+
+  /* ---------------- شهادة تقدير ---------------- */
+  var CERT = { name: "", what: "", date: "", teacher: "", design: 1 };
+  function certInit() {
+    CERT.name = "";
+    CERT.what = "أتمّ حفظ سورة الملك";
+    CERT.date = today();
+    CERT.teacher = (DB.cert && DB.cert.teacher) || "";
+    CERT.design = (DB.cert && DB.cert.design) || 1;
+  }
+  function certName(t) { return esc(t || "اسم الطالب"); }
+  function certWhat(t) { return esc(t || "أتمّ الدرس بنجاح"); }
+  function certDate(t) {
+    if (!t) return pretty(today());
+    var p = String(t).split("-");
+    if (p.length < 3) return esc(t);
+    return dayName(t) + " " + ar(+p[2]) + " " + MONTHS[+p[1] - 1] + " " + ar(+p[0]);
+  }
+  function viewCert() {
+    if (!CERT.date) certInit();
+    var h = top("شهادة تقدير", "#/");
+    h += '<div class="certform">' +
+      field("اسم الطالب", '<input id="cname" list="cnames" value="' + esc(CERT.name) + '" placeholder="اكتب اسم الطالب">') +
+      '<datalist id="cnames">' + DB.students.map(function (s) { return '<option value="' + esc(s.name) + '">'; }).join("") + "</datalist>" +
+      field("اللي عمله", '<input id="cwhat" value="' + esc(CERT.what) + '" placeholder="مثال: أتمّ حفظ سورة الملك">') +
+      field("التاريخ", '<input id="cdate" type="date" value="' + esc(CERT.date) + '">') +
+      field("اسمك (اختياري)", '<input id="cteacher" value="' + esc(CERT.teacher) + '" placeholder="مثال: أ. منى">') +
+      '<div class="fld"><span>الشكل</span><div class="seg">' +
+        [1, 2, 3].map(function (n) {
+          return '<button type="button" class="segbtn' + (CERT.design === n ? " on" : "") + '" data-act="cert-design" data-n="' + n + '">' + ["كلاسيك", "أزرق", "وردي"][n - 1] + "</button>";
+        }).join("") +
+      "</div></div></div>";
+    h += certCardHtml();
+    h += '<div class="quick">' +
+      '<button class="btn" type="button" data-act="cert-png">⬇️ نزّل صورة</button>' +
+      '<button class="btn ghost" type="button" data-act="cert-print">🖨️ اطبع</button>' +
+      "</div>";
+    h += '<div class="note">الشهادة بتتحفظ كصورة على تليفونك، أو تتطبع على ورق. مفيش حاجة بتطلع على نت.</div>';
+    return h;
+  }
+  function certCardHtml() {
+    return '<div class="certwrap"><div class="cert d' + CERT.design + '" id="certCard">' +
+      '<div class="cert-in">' +
+        '<div class="cert-brand">حِصَّة</div>' +
+        '<div class="cert-title">شهادة تقدير</div>' +
+        '<div class="cert-line"></div>' +
+        '<div class="cert-to">تُمنح هذه الشهادة إلى</div>' +
+        '<div class="cert-name" id="certName">' + certName(CERT.name) + "</div>" +
+        '<div class="cert-what" id="certWhat">' + certWhat(CERT.what) + "</div>" +
+        '<div class="cert-foot"><div class="cert-date" id="certDate">' + certDate(CERT.date) + '</div>' +
+        '<div class="cert-seal">★</div>' +
+        '<div class="cert-sign"><span id="certTeacher">' + esc(CERT.teacher || "المدرس") + '</span><i>التوقيع</i></div></div>' +
+      "</div></div></div>";
+  }
+  function certSync() {
+    var n = document.getElementById("certName"), w = document.getElementById("certWhat"),
+        d = document.getElementById("certDate"), t = document.getElementById("certTeacher");
+    if (n) n.innerHTML = certName(CERT.name);
+    if (w) w.innerHTML = certWhat(CERT.what);
+    if (d) d.innerHTML = certDate(CERT.date);
+    if (t) t.innerHTML = esc(CERT.teacher || "المدرس");
+  }
+
+  /* رسم الشهادة على كانفس عشان تتحفظ صورة */
+  function certDraw() {
+    var W = 1600, H = 1130, c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    var x = c.getContext("2d");
+    var pal = CERT.design === 2 ? { bg: "#F4F8FF", ink: "#12345B", accent: "#1D4ED8", gold: "#C7A24A" }
+            : CERT.design === 3 ? { bg: "#FFF6F8", ink: "#5B1230", accent: "#BE185D", gold: "#C7A24A" }
+            : { bg: "#FFFBF2", ink: "#0D5A46", accent: "#0D5A46", gold: "#C7A24A" };
+    x.fillStyle = pal.bg; x.fillRect(0, 0, W, H);
+    x.strokeStyle = pal.accent; x.lineWidth = 14; x.strokeRect(28, 28, W - 56, H - 56);
+    x.strokeStyle = pal.gold; x.lineWidth = 3; x.strokeRect(56, 56, W - 112, H - 112);
+    x.textAlign = "center";
+    x.fillStyle = pal.accent; x.font = "700 40px Tahoma, Arial";
+    x.fillText("حِصَّة", W / 2, 150);
+    x.fillStyle = pal.ink; x.font = "700 92px Tahoma, Arial";
+    x.fillText("شهادة تقدير", W / 2, 280);
+    x.strokeStyle = pal.gold; x.lineWidth = 4;
+    x.beginPath(); x.moveTo(W / 2 - 190, 320); x.lineTo(W / 2 + 190, 320); x.stroke();
+    x.fillStyle = pal.ink; x.font = "400 42px Tahoma, Arial";
+    x.fillText("تُمنح هذه الشهادة إلى", W / 2, 420);
+    x.fillStyle = pal.accent; x.font = "700 96px Tahoma, Arial";
+    x.fillText(CERT.name || "اسم الطالب", W / 2, 545);
+    x.fillStyle = pal.ink; x.font = "400 46px Tahoma, Arial";
+    var words = String(CERT.what || "أتمّ الدرس بنجاح").split(" "), line = "", lines = [], i;
+    for (i = 0; i < words.length; i++) {
+      var test = line ? line + " " + words[i] : words[i];
+      if (x.measureText(test).width > W - 360 && line) { lines.push(line); line = words[i]; }
+      else line = test;
+    }
+    if (line) lines.push(line);
+    for (i = 0; i < lines.length && i < 3; i++) x.fillText(lines[i], W / 2, 640 + i * 66);
+    x.fillStyle = pal.gold; x.font = "700 90px Tahoma, Arial";
+    x.fillText("★", W / 2, 880);
+    x.fillStyle = pal.ink; x.font = "400 36px Tahoma, Arial";
+    x.textAlign = "right"; x.fillText(certDate(CERT.date), W - 140, 990);
+    x.textAlign = "left"; x.fillText(CERT.teacher || "المدرس", 140, 970);
+    x.strokeStyle = pal.ink; x.lineWidth = 2;
+    x.beginPath(); x.moveTo(140, 985); x.lineTo(440, 985); x.stroke();
+    x.font = "400 28px Tahoma, Arial"; x.fillStyle = "#6B7280";
+    x.fillText("التوقيع", 140, 1025);
+    return c;
+  }
+  function certDownload() {
+    var c = certDraw();
+    try {
+      var a = document.createElement("a");
+      a.href = c.toDataURL("image/png");
+      a.download = "شهادة-" + (CERT.name || "طالب") + ".png";
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { document.body.removeChild(a); }, 600);
+    } catch (e) {
+      alert("مقدرناش نحفظ الصورة. جرّب زرار الطباعة واختار «حفظ كـ PDF».");
+    }
+  }
+
   function viewAbout() {
     var h = top("عن حِصَّة", "#/");
     h += '<div class="about">' +
@@ -266,6 +386,7 @@
     "group-new": viewGroupNew,
     attend: function (gid) { return viewAttend(gid); },
     calendar: viewCalendar,
+    cert: viewCert,
     about: viewAbout
   };
   function route() {
@@ -275,6 +396,17 @@
     app.innerHTML = fn ? fn(parts[1]) : viewMissing();
     window.scrollTo(0, 0);
   }
+  document.addEventListener("input", function (e) {
+    var id = e.target && e.target.id;
+    if (!id) return;
+    if (id === "cname") CERT.name = e.target.value;
+    else if (id === "cwhat") CERT.what = e.target.value;
+    else if (id === "cdate") CERT.date = e.target.value;
+    else if (id === "cteacher") { CERT.teacher = e.target.value; DB.cert.teacher = CERT.teacher; save(); }
+    else return;
+    certSync();
+  });
+
   window.addEventListener("hashchange", route);
 
   /* ---------------- الأحداث ---------------- */
@@ -291,6 +423,14 @@
       return;
     }
     var a = t.getAttribute("data-act");
+    if (a === "cert-png") { certDownload(); return; }
+    if (a === "cert-print") { window.print(); return; }
+    if (a === "cert-design") {
+      CERT.design = +t.getAttribute("data-n");
+      DB.cert.design = CERT.design; save();
+      route();
+      return;
+    }
     if (a === "add-student") {
       var f = document.getElementById("f");
       var name = f.name.value.trim();

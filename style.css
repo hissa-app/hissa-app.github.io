@@ -79,3 +79,33 @@ input,select{font:inherit;background:#fff;border:1px solid var(--line);border-ra
 .about li{margin:4px 0}
 .about p{color:var(--muted);font-size:15px}
 @media (min-width:520px){ .wrap{padding-top:10px} }
+
+/* ---------- شهادة تقدير ---------- */
+.certform{margin:6px 0 12px}
+.certwrap{margin:10px 0}
+.cert{border-radius:18px;padding:10px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
+.cert-in{border:2px solid currentColor;border-radius:12px;padding:18px 12px;text-align:center;background:#fff}
+.cert.d1{background:#FFFBF2;color:#0D5A46}
+.cert.d2{background:#F4F8FF;color:#12345B}
+.cert.d3{background:#FFF6F8;color:#5B1230}
+.cert-brand{font-weight:800;font-size:14px;opacity:.75;letter-spacing:1px}
+.cert-title{font-size:26px;font-weight:800;margin:2px 0 6px}
+.cert-line{width:70%;height:3px;margin:0 auto 12px;background:#C7A24A;border-radius:2px}
+.cert-to{font-size:13px;opacity:.8}
+.cert-name{font-size:26px;font-weight:800;margin:6px 0 2px;color:inherit;word-break:break-word}
+.cert-what{font-size:15px;line-height:1.6;margin:8px 12px 14px}
+.cert-foot{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin-top:6px;font-size:12px}
+.cert-date{flex:1;text-align:right;opacity:.85}
+.cert-seal{font-size:22px;color:#C7A24A;flex:0 0 auto}
+.cert-sign{flex:1;text-align:left;border-top:1px solid currentColor;padding-top:4px;display:flex;flex-direction:column}
+.cert-sign i{font-style:normal;font-size:10px;opacity:.7}
+@media print{
+  body{background:#fff}
+  .topbar,.certform,.quick,.note,.certwrap+.quick{display:none !important}
+  .certwrap{box-shadow:none;margin:0;padding:0}
+  .cert{box-shadow:none;border-radius:0;padding:0}
+  .cert-in{border-width:3px;padding:40px 20px}
+  .cert-title{font-size:40px}
+  .cert-name{font-size:38px}
+  .cert-what{font-size:20px}
+}
